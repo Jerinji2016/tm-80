@@ -51,7 +51,7 @@ impl App {
         Self {
             engine: TypingEngine::new(EngineConfig::default(), words::verdict),
             afterglow: Afterglow::new(),
-            renderer: Renderer::new(settings.look(), scale),
+            renderer: new_renderer(settings, scale),
             block: None,
             paused: false,
             last_key: f64::NEG_INFINITY,
@@ -99,7 +99,7 @@ impl App {
     }
 
     pub fn set_look(&mut self, settings: &Settings, scale: f32) {
-        self.renderer = Renderer::new(settings.look(), scale);
+        self.renderer = new_renderer(settings, scale);
         self.stale = true;
     }
 
@@ -164,9 +164,15 @@ impl App {
     }
 }
 
+/// `scale` is the screen's own pixels per unit, before the chosen size.
+fn new_renderer(settings: &Settings, scale: f32) -> Renderer {
+    Renderer::new(settings.look(), scale * settings.size.factor())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::Size;
 
     fn app() -> App {
         App::new(&Settings::default(), 1.0)
@@ -320,6 +326,24 @@ mod tests {
         let end = settle(&mut a, 0.0, false).unwrap();
         a.set_look(&Settings::default(), 2.0);
         assert!(a.tick(end + 1.0, false).redraw);
+    }
+
+    #[test]
+    fn size_changes_the_picture_at_any_screen_scale() {
+        for scale in [1.0, 2.0] {
+            let widths = Size::ALL.map(|size| {
+                let settings = Settings { size, ..Settings::default() };
+                let mut a = App::new(&Settings::default(), 1.0);
+                a.set_look(&settings, scale);
+                a.tick(0.0, false);
+                let changed = a.frame().width;
+                let mut b = App::new(&settings, scale);
+                b.tick(0.0, false);
+                assert_eq!(b.frame().width, changed);
+                changed as f32 / scale
+            });
+            assert_eq!(widths, [290.0, 435.0, 580.0]);
+        }
     }
 
     #[test]

@@ -9,6 +9,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{HSTRING, PCWSTR};
 
+use crate::settings::Size;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Choice {
     Pause,
@@ -16,10 +18,11 @@ pub enum Choice {
     Ignore,
     Color(ScreenColor),
     Case(CaseStyle),
+    Size(Size),
     Quit,
 }
 
-const CHOICES: [Choice; 10] = [
+const CHOICES: [Choice; 13] = [
     Choice::Pause,
     Choice::Reset,
     Choice::Ignore,
@@ -29,6 +32,9 @@ const CHOICES: [Choice; 10] = [
     Choice::Case(CaseStyle::Cream),
     Choice::Case(CaseStyle::Dark),
     Choice::Case(CaseStyle::ScreenOnly),
+    Choice::Size(Size::Small),
+    Choice::Size(Size::Medium),
+    Choice::Size(Size::Large),
     Choice::Quit,
 ];
 
@@ -37,6 +43,7 @@ pub struct State {
     pub paused: bool,
     pub color: ScreenColor,
     pub case: CaseStyle,
+    pub size: Size,
     /// Name of the app in front, and whether it is ignored.
     pub front_app: Option<(String, bool)>,
     /// The window to give the keyboard back to.
@@ -55,6 +62,11 @@ pub fn ask(window: HWND, state: &State) -> Option<Choice> {
             add(menu, &format!("Ignore {}", name.replace('&', "&&")), Choice::Ignore, *ignored);
         }
         separate(menu);
+        let sizes = CreatePopupMenu().ok()?;
+        for (name, size) in ["Small", "Medium", "Large"].into_iter().zip(Size::ALL) {
+            add(sizes, name, Choice::Size(size), size == state.size);
+        }
+        let _ = AppendMenuW(menu, MF_POPUP, sizes.0 as usize, &HSTRING::from("Size"));
         let colors = CreatePopupMenu().ok()?;
         for (name, color) in ["Amber", "Green", "Ice"].into_iter().zip(ScreenColor::ALL) {
             add(colors, name, Choice::Color(color), color == state.color);

@@ -346,6 +346,7 @@ impl Shell {
             paused: self.app.is_paused(),
             color: self.settings.color,
             case: self.settings.case,
+            size: self.settings.size,
             front_app: self.front_app.as_ref().map(|(id, name)| {
                 (name.clone(), self.settings.ignored_apps.contains(id))
             }),
@@ -370,6 +371,10 @@ impl Shell {
             }
             Choice::Case(case) => {
                 self.settings.case = case;
+                self.look_changed();
+            }
+            Choice::Size(size) => {
+                self.settings.size = size;
                 self.look_changed();
             }
             Choice::Quit => {}

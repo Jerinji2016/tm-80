@@ -8,7 +8,7 @@ A small retro display that floats on your desktop and shows how fast and how acc
 - **Speed:** words per minute over your last 15 seconds of typing. Pauses do not lower it.
 - **Accuracy:** how many of your last 50 words are spelled correctly, in US or British English. Typos you fix do not count. Names, initials, web addresses and code are left out.
 
-Drag the display anywhere. Right-click it, or use its icon in the menu bar (Mac) or notification area (Windows), to pause, reset, change colors, hide the case, ignore an app or quit.
+Drag the display anywhere. Right-click it, or use its icon in the menu bar (Mac) or notification area (Windows), to pause, reset, change its size (small, medium or large) or colors, hide the case, ignore an app or quit.
 
 ## Privacy
 
