@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject};
-use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSApplication, NSApplicationActivationPolicy,
     NSApplicationDelegate, NSApplicationDidChangeScreenParametersNotification, NSEvent, NSImage,
@@ -19,7 +19,7 @@ use objc2_app_kit::{
 };
 use objc2_core_graphics::{CGPreflightListenEventAccess, CGRequestListenEventAccess};
 use objc2_foundation::{
-    NSNotification, NSNotificationCenter, NSRunLoop, NSRunLoopCommonModes, NSString, NSTimer,
+    NSData, NSNotification, NSNotificationCenter, NSRunLoop, NSRunLoopCommonModes, NSSize, NSString, NSTimer,
     NSURL, ns_string,
 };
 use tm80_core::keys::translate_mac;
@@ -77,13 +77,14 @@ impl Shell {
         let window = Window::new(mtm, Handlers { menu: show_menu });
         let status = NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
         if let Some(button) = status.button(mtm) {
-            button.setImage(
-                NSImage::imageWithSystemSymbolName_accessibilityDescription(
-                    ns_string!("keyboard"),
-                    Some(ns_string!("TM-80")),
-                )
-                .as_deref(),
-            );
+            let data = NSData::with_bytes(include_bytes!("../../../../assets/menu-bar.png"));
+            if let Some(image) = NSImage::initWithData(NSImage::alloc(), &data) {
+                // The picture has twice the detail, for high-resolution screens.
+                let pixels = image.size();
+                image.setSize(NSSize::new(pixels.width / 2.0, pixels.height / 2.0));
+                image.setAccessibilityDescription(Some(ns_string!("TM-80")));
+                button.setImage(Some(&image));
+            }
         }
         let menu = NSMenu::new(mtm);
         menu.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));

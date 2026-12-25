@@ -13,9 +13,8 @@ use std::time::Instant;
 use tm80_core::keys::WindowsKeys;
 use tm80_core::tracker::KeyInput;
 use windows::Win32::Foundation::{
-    CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, RECT, WPARAM,
+    CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, LPARAM, LRESULT, RECT, WPARAM,
 };
-use windows::Win32::Graphics::Gdi::{CreateBitmap, DeleteObject};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{
     CreateMutexW, GetCurrentProcessId, OpenProcess, PROCESS_NAME_WIN32,
@@ -29,9 +28,10 @@ use windows::Win32::UI::Shell::{
     NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateIconIndirect, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
     EVENT_OBJECT_FOCUS, EVENT_SYSTEM_FOREGROUND, GetClassNameW, GetForegroundWindow, GetMessageW,
-    GetWindowThreadProcessId, HICON, HTCAPTION, ICONINFO, IDC_ARROW, KillTimer, LoadCursorW,
+    GetSystemMetrics, LR_SHARED, LoadIconW, LoadImageW, SM_CXSMICON, SM_CYSMICON,
+    GetWindowThreadProcessId, HICON, HTCAPTION, IDC_ARROW, IDI_APPLICATION, IMAGE_ICON, KillTimer, LoadCursorW,
     MA_NOACTIVATE, MB_ICONINFORMATION, MB_OK, MSG, MessageBoxW, PostMessageW, PostQuitMessage,
     RegisterClassW, RegisterWindowMessageW, SPI_GETCLIENTAREAANIMATION,
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetTimer, SystemParametersInfoW, WINEVENT_OUTOFCONTEXT,
@@ -40,7 +40,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_TIMER, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
     WS_POPUP,
 };
-use windows::core::{BOOL, PWSTR, w};
+use windows::core::{BOOL, PCWSTR, PWSTR, w};
 
 use crate::app::{App, Block};
 use crate::focus::{Field, FocusGate};
@@ -529,39 +529,29 @@ fn add_tray_icon(window: HWND) {
     let mut icon = tray_icon(window);
     icon.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     icon.uCallbackMessage = TRAY;
-    icon.hIcon = make_icon().unwrap_or_default();
+    icon.hIcon = load_icon().unwrap_or_default();
     for (to, from) in icon.szTip.iter_mut().zip("TM-80".encode_utf16()) {
         *to = from;
     }
     let _ = unsafe { Shell_NotifyIconW(NIM_ADD, &icon) };
 }
 
-/// A small dark screen with an amber dot-matrix "T".
-fn make_icon() -> Option<HICON> {
-    const SIZE: usize = 32;
-    const DOT: usize = 4;
-    let glyph = tm80_core::font::glyph('T');
-    let mut pixels = vec![0u8; SIZE * SIZE * 4];
-    for y in 1..SIZE - 1 {
-        for x in 1..SIZE - 1 {
-            let (column, row) = (x.wrapping_sub(6) / DOT, y.wrapping_sub(2) / DOT);
-            let lit = column < 5 && row < 7 && glyph[column] >> row & 1 == 1;
-            let gap = (x + DOT - 6 % DOT) % DOT == DOT - 1 || y.wrapping_sub(2) % DOT == DOT - 1;
-            let color = if lit && !gap { [43, 166, 255, 255] } else { [3, 8, 12, 255] };
-            pixels[(y * SIZE + x) * 4..][..4].copy_from_slice(&color);
-        }
-    }
+/// The program's own icon, at the size the notification area uses.
+fn load_icon() -> Option<HICON> {
     unsafe {
-        let color = CreateBitmap(SIZE as i32, SIZE as i32, 1, 32, Some(pixels.as_ptr().cast()));
-        let mask = CreateBitmap(SIZE as i32, SIZE as i32, 1, 1, None);
-        let icon = CreateIconIndirect(&ICONINFO {
-            fIcon: true.into(),
-            hbmMask: mask,
-            hbmColor: color,
-            ..Default::default()
-        });
-        let _ = DeleteObject(color.into());
-        let _ = DeleteObject(mask.into());
-        icon.ok()
+        let module = GetModuleHandleW(None).ok()?;
+        let (width, height) = (GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON));
+        // Icons built into a program are looked up by number: `build.rs` uses 1.
+        let icon = LoadImageW(
+            Some(module.into()),
+            PCWSTR(std::ptr::without_provenance(1)),
+            IMAGE_ICON,
+            width,
+            height,
+            LR_SHARED,
+        );
+        icon.or_else(|_| LoadIconW(None, IDI_APPLICATION).map(|i| HANDLE(i.0)))
+            .ok()
+            .map(|i| HICON(i.0))
     }
 }
