@@ -1,3 +1,5 @@
+<img src="assets/icon.png" width="128" alt="TM-80 icon">
+
 # TM-80
 
 A small retro display that floats on your desktop and shows how fast and how accurately you type, in almost any app. It runs on Mac and Windows.
