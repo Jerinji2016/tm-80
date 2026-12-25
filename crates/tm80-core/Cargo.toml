@@ -8,3 +8,4 @@ unsafe_code = "forbid"
 
 [dependencies]
 fst = "0.4"
+serde = { version = "1", features = ["derive"] }

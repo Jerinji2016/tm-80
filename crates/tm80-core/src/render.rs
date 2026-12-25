@@ -3,13 +3,15 @@
 //! Measurements are in units; `scale` turns units into device pixels.
 //! Everything that never changes is drawn once, in [`Renderer::new`].
 
+use serde::{Deserialize, Serialize};
 use std::ops::Range;
 
 use crate::font::glyph;
 use crate::screen::{HEIGHT, WIDTH};
 
 /// Color of the lit dots.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
 pub enum ScreenColor {
     #[default]
     Amber,
@@ -29,7 +31,8 @@ impl ScreenColor {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
 pub enum CaseStyle {
     #[default]
     Cream,
