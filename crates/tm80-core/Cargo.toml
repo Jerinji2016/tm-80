@@ -1,0 +1,10 @@
+[package]
+name = "tm80-core"
+version.workspace = true
+edition.workspace = true
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+fst = "0.4"
