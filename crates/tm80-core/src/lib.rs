@@ -2,6 +2,7 @@
 
 pub mod engine;
 pub mod font;
+pub mod keys;
 pub mod render;
 pub mod screen;
 pub mod tracker;
