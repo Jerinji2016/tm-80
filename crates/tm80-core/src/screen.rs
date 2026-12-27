@@ -30,6 +30,16 @@ const WPM_PER_SEGMENT: f32 = 8.0;
 const ACCURACY_END_X: i32 = 106;
 const ACCURACY_LABEL_X: i32 = 110;
 
+/// Dots of the compact screen: the word on top, the scores below.
+pub const COMPACT_WIDTH: usize = 71;
+pub const COMPACT_HEIGHT: usize = 20;
+
+const COMPACT_WORD_X: i32 = 11;
+const COMPACT_WORD_Y: i32 = 1;
+/// Letters that fit beside the marker, leaving room for the cursor.
+const COMPACT_LETTERS: usize = 9;
+const COMPACT_STATS_Y: i32 = 12;
+
 const FADE: f32 = 0.86;
 const FADED_OUT: f32 = 0.03;
 
@@ -43,7 +53,7 @@ pub enum ScreenMode {
 
 /// Brightness of every dot, row by row, each 0 to 1.
 pub fn compose(mode: &ScreenMode, cursor_on: bool) -> Vec<f32> {
-    let mut dots = Dots(vec![0.0; WIDTH * HEIGHT]);
+    let mut dots = Dots::new(WIDTH, HEIGHT);
     match mode {
         ScreenMode::Live(snapshot) => {
             if !snapshot.idle {
@@ -58,16 +68,41 @@ pub fn compose(mode: &ScreenMode, cursor_on: bool) -> Vec<f32> {
         ScreenMode::Secure => dots.message("SECURE"),
         ScreenMode::Paused => dots.message("PAUSED"),
     }
-    dots.0
+    dots.levels
 }
 
-struct Dots(Vec<f32>);
+/// Like [`compose`], for the compact screen.
+pub fn compose_compact(mode: &ScreenMode, cursor_on: bool) -> Vec<f32> {
+    let mut dots = Dots::new(COMPACT_WIDTH, COMPACT_HEIGHT);
+    match mode {
+        ScreenMode::Live(snapshot) => {
+            if !snapshot.idle {
+                dots.compact_word(&snapshot.words, snapshot.word_open, cursor_on);
+            }
+            dots.compact_scores(snapshot);
+        }
+        ScreenMode::NoSignal => dots.message("NO SIGNAL"),
+        ScreenMode::Secure => dots.message("SECURE"),
+        ScreenMode::Paused => dots.message("PAUSED"),
+    }
+    dots.levels
+}
+
+struct Dots {
+    width: usize,
+    height: usize,
+    levels: Vec<f32>,
+}
 
 impl Dots {
+    fn new(width: usize, height: usize) -> Self {
+        Self { width, height, levels: vec![0.0; width * height] }
+    }
+
     /// Sets one dot. Dots outside the screen are ignored.
     fn set(&mut self, x: i32, y: i32, level: f32) {
-        if (0..WIDTH as i32).contains(&x) && (0..HEIGHT as i32).contains(&y) {
-            self.0[y as usize * WIDTH + x as usize] = level;
+        if (0..self.width as i32).contains(&x) && (0..self.height as i32).contains(&y) {
+            self.levels[y as usize * self.width + x as usize] = level;
         }
     }
 
@@ -81,20 +116,61 @@ impl Dots {
 
     fn text(&mut self, text: &str, mut x: i32, y: i32, level: f32) {
         for c in text.chars() {
-            for (column, bits) in (x..).zip(glyph(c)) {
-                for row in 0..GLYPH_HEIGHT {
-                    if bits >> row & 1 == 1 {
-                        self.set(column, y + row, level);
-                    }
-                }
-            }
+            self.picture(glyph(c), x, y, level);
             x += ADVANCE;
         }
     }
 
+    /// Draws dot columns, left to right; bit 0 is the top row.
+    fn picture(&mut self, columns: [u8; 5], x: i32, y: i32, level: f32) {
+        for (column, bits) in (x..).zip(columns) {
+            for row in 0..GLYPH_HEIGHT {
+                if bits >> row & 1 == 1 {
+                    self.set(column, y + row, level);
+                }
+            }
+        }
+    }
+
     fn message(&mut self, text: &str) {
-        let x = (WIDTH as i32 - text_width(text)) / 2;
-        self.text(text, x, (HEIGHT as i32 - GLYPH_HEIGHT) / 2, 1.0);
+        let x = (self.width as i32 - text_width(text)) / 2;
+        self.text(text, x, (self.height as i32 - GLYPH_HEIGHT) / 2, 1.0);
+    }
+
+    /// Draws how the previous word was scored, then the word being typed. A
+    /// finished word stays, dimmed and with its own score, until the next one.
+    fn compact_word(&mut self, words: &[TrackedWord], word_open: bool, cursor_on: bool) {
+        let mut shown = words.iter().rev().filter(|word| !word.text.is_empty());
+        let word = shown.next();
+        let scored = if word_open { shown.next() } else { word };
+        match scored.and_then(|word| word.verdict) {
+            Some(Verdict::Correct) => self.picture(TICK, 1, COMPACT_WORD_Y, 1.0),
+            Some(Verdict::Misspelled) => {
+                self.fill(0, COMPACT_WORD_Y - 1, GLYPH_WIDTH + 2, GLYPH_HEIGHT + 2, 1.0);
+                self.picture(CROSS, 1, COMPACT_WORD_Y, 0.0);
+            }
+            Some(Verdict::NotScored) => self.text("-", 1, COMPACT_WORD_Y, 0.4),
+            None => {}
+        }
+
+        let letters: Vec<char> = word.map_or(vec![], |word| word.text.chars().collect());
+        let end = &letters[letters.len().saturating_sub(COMPACT_LETTERS)..];
+        let level = if word_open { 1.0 } else { 0.48 };
+        self.text(&end.iter().collect::<String>(), COMPACT_WORD_X, COMPACT_WORD_Y, level);
+        if cursor_on {
+            let x = COMPACT_WORD_X + end.len() as i32 * ADVANCE;
+            self.fill(x, COMPACT_WORD_Y, GLYPH_WIDTH, GLYPH_HEIGHT, 1.0);
+        }
+    }
+
+    fn compact_scores(&mut self, snapshot: &Snapshot) {
+        let (score, label) = if snapshot.idle { (0.35, 0.21) } else { (1.0, 0.48) };
+        let speed = snapshot.wpm.map_or("--".into(), |wpm| wpm.min(999).to_string());
+        self.text(&speed, 1, COMPACT_STATS_Y, score);
+        self.text("wpm", 1 + text_width(&speed) + 3, COMPACT_STATS_Y, label);
+        let accuracy = snapshot.accuracy.map_or("--".into(), |percent| format!("{percent}%"));
+        let x = self.width as i32 - 1 - text_width(&accuracy);
+        self.text(&accuracy, x, COMPACT_STATS_Y, score);
     }
 
     /// Draws words from the newest, beside the cursor, back to the left edge.
@@ -168,6 +244,10 @@ impl Dots {
     }
 }
 
+/// Pictures in the same form as the letters in [`crate::font`].
+const TICK: [u8; 5] = [0x18, 0x30, 0x1C, 0x0E, 0x06];
+const CROSS: [u8; 5] = [0x22, 0x14, 0x08, 0x14, 0x22];
+
 /// Dots from the first column of `text` to its last.
 fn text_width(text: &str) -> i32 {
     text.chars().count() as i32 * ADVANCE - (ADVANCE - GLYPH_WIDTH)
@@ -194,8 +274,12 @@ impl Afterglow {
     }
 
     /// Moves one frame toward `target`. Returns true while anything is changing.
-    /// Without `enabled`, dots go straight to their target.
+    /// Without `enabled`, dots go straight to their target. A target of another
+    /// size starts from dark.
     pub fn step(&mut self, target: &[f32], enabled: bool) -> bool {
+        if self.levels.len() != target.len() {
+            self.levels = vec![0.0; target.len()];
+        }
         let mut changing = false;
         for (level, &target) in self.levels.iter_mut().zip(target) {
             let faded = *level * FADE;
@@ -452,6 +536,102 @@ mod tests {
                 assert!(level == 0.0 || (12..19).contains(&(i / WIDTH)));
             }
         }
+    }
+
+    fn compact(words: &[(&str, Option<Verdict>)]) -> Vec<f32> {
+        compose_compact(&ScreenMode::Live(snapshot(words)), true)
+    }
+
+    fn compact_at(dots: &[f32], x: usize, y: usize) -> f32 {
+        dots[y * COMPACT_WIDTH + x]
+    }
+
+    fn assert_compact(dots: &[f32], columns: [u8; 5], x: usize, y: usize, on: f32, off: f32) {
+        for (column, bits) in columns.into_iter().enumerate() {
+            for row in 0..7 {
+                let expected = if bits >> row & 1 == 1 { on } else { off };
+                assert_eq!(compact_at(dots, x + column, y + row), expected, "{column},{row}");
+            }
+        }
+    }
+
+    fn assert_compact_text(dots: &[f32], text: &str, x: usize, y: usize, on: f32) {
+        for (i, c) in text.chars().enumerate() {
+            assert_compact(dots, glyph(c), x + i * 6, y, on, 0.0);
+        }
+    }
+
+    #[test]
+    fn compact_marks_the_previous_word_beside_the_one_being_typed() {
+        let dots = compact(&[("the", Some(Correct)), ("quick", None)]);
+        assert_compact(&dots, TICK, 1, 1, 1.0, 0.0);
+        assert_compact_text(&dots, "quick", 11, 1, 1.0);
+        let dots = compact(&[("teh", Some(Misspelled)), ("quick", None)]);
+        assert_compact(&dots, CROSS, 1, 1, 0.0, 1.0);
+        assert_eq!(compact_at(&dots, 0, 0), 1.0);
+        let dots = compact(&[("Jerin", Some(Verdict::NotScored)), ("says", None)]);
+        assert_compact(&dots, glyph('-'), 1, 1, 0.4, 0.0);
+    }
+
+    #[test]
+    fn compact_has_no_marker_before_the_first_word_is_finished() {
+        let dots = compact(&[("the", None)]);
+        assert!((0..11).all(|x| (0..12).all(|y| compact_at(&dots, x, y) == 0.0)));
+    }
+
+    #[test]
+    fn compact_dims_a_finished_word_and_shows_its_own_score() {
+        let dots = compact(&[("the", Some(Correct)), ("teh", Some(Misspelled))]);
+        assert_compact(&dots, CROSS, 1, 1, 0.0, 1.0);
+        assert_compact_text(&dots, "teh", 11, 1, 0.48);
+    }
+
+    #[test]
+    fn compact_keeps_the_end_of_a_long_word_and_the_cursor() {
+        let dots = compact(&[("extraordinary", None)]);
+        assert_compact_text(&dots, "aordinary", 11, 1, 1.0);
+        assert_compact(&dots, [0x7F; 5], 11 + 54, 1, 1.0, 0.0);
+    }
+
+    #[test]
+    fn compact_scores_fit_side_by_side() {
+        for (wpm, accuracy, speed, label_x, percent, percent_x) in [
+            (Some(72), Some(96), "72", 15, "96%", 53),
+            (Some(1200), Some(100), "999", 21, "100%", 47),
+            (None, None, "--", 15, "--", 59),
+        ] {
+            let state = Snapshot { wpm, accuracy, ..snapshot(&[]) };
+            for (idle, score, label) in [(false, 1.0, 0.48), (true, 0.35, 0.21)] {
+                let mode = ScreenMode::Live(Snapshot { idle, ..state.clone() });
+                let dots = compose_compact(&mode, true);
+                assert_compact_text(&dots, speed, 1, 12, score);
+                assert_compact_text(&dots, "wpm", label_x, 12, label);
+                assert_compact_text(&dots, percent, percent_x, 12, score);
+                let word_line = &dots[..12 * COMPACT_WIDTH];
+                assert_eq!(word_line.iter().all(|&level| level == 0.0), idle);
+            }
+        }
+    }
+
+    #[test]
+    fn compact_messages_fit_whole() {
+        for (mode, text) in [
+            (ScreenMode::NoSignal, "NO SIGNAL"),
+            (ScreenMode::Secure, "SECURE"),
+            (ScreenMode::Paused, "PAUSED"),
+        ] {
+            let dots = compose_compact(&mode, true);
+            assert_compact_text(&dots, text, (COMPACT_WIDTH - (text.len() * 6 - 1)) / 2, 6, 1.0);
+        }
+    }
+
+    #[test]
+    fn the_glow_follows_a_change_of_screen_size() {
+        let mut glow = Afterglow::new();
+        glow.step(&[1.0; WIDTH * HEIGHT], true);
+        let target = [0.0; COMPACT_WIDTH * COMPACT_HEIGHT];
+        assert!(!glow.step(&target, true));
+        assert_eq!(glow.levels(), target);
     }
 
     #[test]

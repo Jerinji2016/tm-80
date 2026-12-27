@@ -155,7 +155,7 @@ impl Window {
         (r.x..r.x + r.width).contains(&x) && (r.y..r.y + r.height).contains(&y)
     }
 
-    fn rect(&self) -> Rect {
+    pub fn rect(&self) -> Rect {
         let mut r = RECT::default();
         let _ = unsafe { GetWindowRect(self.handle, &mut r) };
         to_rect(r)
@@ -171,7 +171,7 @@ fn to_rect(r: RECT) -> Rect {
     }
 }
 
-fn screens() -> Vec<Rect> {
+pub fn screens() -> Vec<Rect> {
     unsafe extern "system" fn add(_: HMONITOR, _: HDC, area: *mut RECT, list: LPARAM) -> BOOL {
         // SAFETY: `list` is the vector below, which outlives the call.
         unsafe { (*(list.0 as *mut Vec<Rect>)).push(to_rect(*area)) };

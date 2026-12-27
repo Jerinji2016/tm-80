@@ -12,6 +12,8 @@ pub struct Settings {
     pub color: ScreenColor,
     pub case: CaseStyle,
     pub size: Size,
+    /// Whether the small two-line display is shown. `size` does not affect it.
+    pub compact: bool,
     /// Window position, in the system's own coordinates.
     pub origin: Option<(f64, f64)>,
     /// Bundle identifiers on Mac, program names on Windows.
@@ -45,7 +47,7 @@ impl Size {
 
 impl Settings {
     pub fn look(&self) -> Look {
-        Look { color: self.color, case: self.case, key_light: true }
+        Look { color: self.color, case: self.case, key_light: true, compact: self.compact }
     }
 
     pub fn toggle_ignored(&mut self, app: &str) {
@@ -115,6 +117,25 @@ pub fn fit_on_screen(window: Rect, screens: &[Rect]) -> (f64, f64) {
         .unwrap_or((window.x, window.y))
 }
 
+/// Where to put a window that changes size, so that it keeps the corner nearest
+/// to a corner of its screen.
+pub fn keep_corner(window: Rect, width: f64, height: f64, screens: &[Rect]) -> (f64, f64) {
+    let screen = screens
+        .iter()
+        .max_by(|a, b| overlap(window, **a).total_cmp(&overlap(window, **b)))
+        .copied()
+        .unwrap_or(window);
+    // Works whether `y` runs up, as on Mac, or down, as on Windows.
+    let keep = |start: f64, old: f64, new: f64, screen_start: f64, screen_size: f64| {
+        let past_middle = start + old / 2.0 > screen_start + screen_size / 2.0;
+        if past_middle { start + old - new } else { start }
+    };
+    (
+        keep(window.x, window.width, width, screen.x, screen.width),
+        keep(window.y, window.height, height, screen.y, screen.height),
+    )
+}
+
 fn overlap(a: Rect, b: Rect) -> f64 {
     let width = (a.x + a.width).min(b.x + b.width) - a.x.max(b.x);
     let height = (a.y + a.height).min(b.y + b.height) - a.y.max(b.y);
@@ -135,6 +156,7 @@ mod tests {
             color: ScreenColor::Ice,
             case: CaseStyle::ScreenOnly,
             size: Size::Small,
+            compact: true,
             origin: Some((-120.0, 40.5)),
             ignored_apps: vec!["com.example.editor".into()],
             seen_intro: true,
@@ -162,6 +184,7 @@ mod tests {
         fs::write(&path, r#"{"color":"ice","case":"dark","origin":[5.0,6.0]}"#).unwrap();
         let settings = Settings::load_from(&path);
         assert_eq!((settings.color, settings.size), (ScreenColor::Ice, Size::Medium));
+        assert!(!settings.compact);
         assert_eq!(settings.origin, Some((5.0, 6.0)));
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
@@ -190,6 +213,22 @@ mod tests {
         // Straddling two side-by-side screens is still fully visible.
         assert_eq!(fit_on_screen(at(900.0, 300.0), &SCREENS), (900.0, 300.0));
         assert_eq!(fit_on_screen(at(300.0, 300.0), &[]), (300.0, 300.0));
+    }
+
+    #[test]
+    fn resizing_keeps_the_corner_nearest_the_edge_of_the_screen() {
+        for (x, y, small) in [
+            (10.0, 20.0, (10.0, 20.0)),
+            (790.0, 20.0, (940.0, 20.0)),
+            (10.0, 690.0, (10.0, 770.0)),
+            (1790.0, 690.0, (1940.0, 770.0)),
+        ] {
+            assert_eq!(keep_corner(at(x, y), 50.0, 20.0, &SCREENS), small);
+            // Growing again brings it back to where it was.
+            let window = Rect { x: small.0, y: small.1, width: 50.0, height: 20.0 };
+            assert_eq!(keep_corner(window, 200.0, 100.0, &SCREENS), (x, y));
+        }
+        assert_eq!(keep_corner(at(5.0, 6.0), 50.0, 20.0, &[]), (5.0, 6.0));
     }
 
     #[test]

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::ops::Range;
 
 use crate::font::glyph;
-use crate::screen::{HEIGHT, WIDTH};
+use crate::screen::{COMPACT_HEIGHT, COMPACT_WIDTH, HEIGHT, WIDTH};
 
 /// Color of the lit dots.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -69,6 +69,8 @@ pub struct Look {
     pub case: CaseStyle,
     /// Whether the "keys" light may come on. If false it stays dark.
     pub key_light: bool,
+    /// A small two-line screen in a plain case.
+    pub compact: bool,
 }
 
 impl Default for Look {
@@ -77,6 +79,7 @@ impl Default for Look {
             color: ScreenColor::default(),
             case: CaseStyle::default(),
             key_light: true,
+            compact: false,
         }
     }
 }
@@ -119,6 +122,17 @@ const GLASS_RADIUS: f32 = 8.0;
 /// From the edge of the glass to the first dot.
 const GLASS_PADDING: f32 = 6.0;
 
+/// The compact display: a plain case around a bezel, glass and dots.
+const COMPACT_BEZEL: (f32, f32) = (316.0, 104.0);
+const COMPACT_BEZEL_RADIUS: f32 = 10.0;
+const COMPACT_RIM: f32 = 10.0;
+const COMPACT_LIP: f32 = 4.0;
+const COMPACT_CASE_RADIUS: f32 = 16.0;
+/// From the bezel's outer edge to the glass: a 2.5-unit edge, then flat.
+const COMPACT_GLASS_INSET: f32 = 7.0;
+const COMPACT_GLASS_RADIUS: f32 = 5.0;
+const COMPACT_GLASS_PADDING: (f32, f32) = (9.0, 5.0);
+
 const PITCH: f32 = 4.0;
 const DOT: f32 = 3.0;
 const UNLIT: f32 = 0.065;
@@ -132,12 +146,20 @@ const KEY_LIGHT_REACH: f32 = 9.0;
 /// Levels are stored with a border of two dark dots, so that the glow around
 /// the outermost dots needs no special cases.
 const BORDER: usize = 2;
-const COLUMNS: usize = WIDTH + 2 * BORDER;
-const ROWS: usize = HEIGHT + 2 * BORDER;
+/// The most columns any screen has, with border.
+const MAX_COLUMNS: usize = WIDTH + 2 * BORDER;
+
+/// The `scale` for a compact display on a screen with `pixels` device pixels
+/// per point. It gives each dot a whole number of pixels, and at least two.
+pub fn compact_scale(pixels: f32) -> f32 {
+    (pixels * 1.5).ceil().max(2.0) / PITCH
+}
 
 pub struct Renderer {
     canvas: Canvas,
     color: Rgb,
+    /// Dots across and down, without border.
+    dots: (usize, usize),
     /// The dot area with every dot unlit. The fourth byte of each pixel is how
     /// much of a dot's light gets through the glass there.
     glass: Vec<u8>,
@@ -153,6 +175,9 @@ pub struct Renderer {
 impl Renderer {
     /// `scale` is device pixels per unit.
     pub fn new(look: Look, scale: f32) -> Self {
+        if look.compact {
+            return Self::new_compact(look, scale);
+        }
         let plastic = look.case.plastic();
         let (size, bezel) = match plastic {
             Some(_) => ((CASE_WIDTH, CASE_HEIGHT + LIP), BEZEL_IN_CASE),
@@ -164,42 +189,73 @@ impl Renderer {
         }
 
         let bezel = Rect::new(bezel.0, bezel.1, BEZEL_WIDTH, BEZEL_HEIGHT);
-        let edge = Edge {
-            width: 3.0,
-            top_left: rgb(0x08080a),
-            bottom_right: rgb(0x3a3a40),
-        };
-        canvas.panel(bezel, BEZEL_RADIUS, Some(edge), |_, _| rgb(0x17171a));
+        canvas.panel(bezel, BEZEL_RADIUS, Some(bezel_edge(3.0)), |_, _| rgb(0x17171a));
 
         let area = bezel.inset(GLASS_INSET);
-        let glass = Glass { area, scale };
-        canvas.panel(area, GLASS_RADIUS, None, |x, y| glass.shade(x, y, [0.0; 3]));
-
-        let across = Axis::new(area.x + GLASS_PADDING, WIDTH, scale);
-        let down = Axis::new(area.y + GLASS_PADDING, HEIGHT, scale);
-        let color = look.color.rgb();
-        let unlit = draw_unlit_dots(&mut canvas, &glass, &across, &down, color);
-
+        let padding = (GLASS_PADDING, GLASS_PADDING);
+        let glass = Glass { area, padding, corner: 0.55, scale };
         let key_light = (plastic.is_some() && look.key_light).then(|| KeyLight::new(&canvas));
+        Self::finish(canvas, glass, GLASS_RADIUS, look.color, (WIDTH, HEIGHT), key_light)
+    }
+
+    fn new_compact(look: Look, scale: f32) -> Self {
+        let (width, height) = COMPACT_BEZEL;
+        let plastic = look.case.plastic();
+        let (rim, lip) = plastic.as_ref().map_or((0.0, 0.0), |_| (COMPACT_RIM, COMPACT_LIP));
+        let bezel = Rect::new(rim, rim, width, height);
+        let case = bezel.inset(-rim);
+        let mut canvas = Canvas::new((case.width, case.height + lip), scale);
+        if let Some(plastic) = &plastic {
+            draw_shell(&mut canvas, plastic, case, COMPACT_CASE_RADIUS, lip);
+        }
+        canvas.panel(bezel, COMPACT_BEZEL_RADIUS, Some(bezel_edge(2.5)), |_, _| rgb(0x17171a));
+        // The dots reach nearer the corners here, so those are darkened less.
+        let glass = Glass {
+            area: bezel.inset(COMPACT_GLASS_INSET),
+            padding: COMPACT_GLASS_PADDING,
+            corner: 0.2,
+            scale,
+        };
+        let dots = (COMPACT_WIDTH, COMPACT_HEIGHT);
+        Self::finish(canvas, glass, COMPACT_GLASS_RADIUS, look.color, dots, None)
+    }
+
+    /// Adds the glass and its unlit dots.
+    fn finish(
+        mut canvas: Canvas,
+        glass: Glass,
+        radius: f32,
+        color: ScreenColor,
+        dots: (usize, usize),
+        key_light: Option<KeyLight>,
+    ) -> Self {
+        let (area, scale) = (glass.area, glass.scale);
+        canvas.panel(area, radius, None, |x, y| glass.shade(x, y, [0.0; 3]));
+        let across = Axis::new(area.x + glass.padding.0, dots.0, scale);
+        let down = Axis::new(area.y + glass.padding.1, dots.1, scale);
+        let color = color.rgb();
+        let unlit = draw_unlit_dots(&mut canvas, &glass, &across, &down, color);
+        let with_border = (dots.0 + 2 * BORDER) * (dots.1 + 2 * BORDER);
 
         Self {
             canvas,
             color,
+            dots,
             glass: unlit,
             across,
             down,
-            shown: vec![0.0; COLUMNS * ROWS],
-            stale: vec![false; COLUMNS * ROWS],
+            shown: vec![0.0; with_border],
+            stale: vec![false; with_border],
             key_light,
         }
     }
 
-    /// Draws the dots at `levels` (`WIDTH * HEIGHT` of them, each 0 to 1).
+    /// Draws the dots at `levels`, each 0 to 1: as many as the screen has.
     /// Only what differs from the previous frame is redrawn.
     pub fn render(&mut self, levels: &[f32], key_light: bool) -> &Frame {
-        assert_eq!(levels.len(), WIDTH * HEIGHT, "one level per dot");
+        assert_eq!(levels.len(), self.dots.0 * self.dots.1, "one level per dot");
         self.mark_stale(levels);
-        for row in 0..HEIGHT + 2 {
+        for row in 0..self.dots.1 + 2 {
             self.draw_row(row);
         }
         if let Some(light) = &mut self.key_light {
@@ -212,13 +268,14 @@ impl Renderer {
     /// catch their glow.
     fn mark_stale(&mut self, levels: &[f32]) {
         self.stale.fill(false);
-        for (y, row) in levels.as_chunks::<WIDTH>().0.iter().enumerate() {
+        let columns = self.dots.0 + 2 * BORDER;
+        for (y, row) in levels.chunks_exact(self.dots.0).enumerate() {
             for (x, &level) in row.iter().enumerate() {
                 let light = (level.min(1.0) - UNLIT).max(0.0);
-                let i = (y + BORDER) * COLUMNS + x + BORDER;
+                let i = (y + BORDER) * columns + x + BORDER;
                 if self.shown[i] != light {
                     self.shown[i] = light;
-                    for above in [i - COLUMNS, i, i + COLUMNS] {
+                    for above in [i - columns, i, i + columns] {
                         self.stale[above - 1..=above + 1].fill(true);
                     }
                 }
@@ -229,7 +286,8 @@ impl Renderer {
     /// Redraws the stale cells in one row of dots. Row 0 is the glow above the
     /// first dots.
     fn draw_row(&mut self, row: usize) {
-        let stale = &self.stale[(row + 1) * COLUMNS..][..COLUMNS];
+        let columns = self.dots.0 + 2 * BORDER;
+        let stale = &self.stale[(row + 1) * columns..][..columns];
         if !stale.contains(&true) {
             return;
         }
@@ -237,10 +295,10 @@ impl Renderer {
         for y in self.down.cells[row].clone() {
             // Mix the three nearest rows of dots for this line of pixels.
             let weight = &self.down.weights[y];
-            let mut dots = [0.0; COLUMNS];
-            let mut glow = [0.0; COLUMNS];
+            let mut dots = [0.0; MAX_COLUMNS];
+            let mut glow = [0.0; MAX_COLUMNS];
             for near in 0..3 {
-                let light = &self.shown[(row + near) * COLUMNS..][..COLUMNS];
+                let light = &self.shown[(row + near) * columns..][..columns];
                 for (x, &light) in light.iter().enumerate() {
                     dots[x] += light * weight.dot[near];
                     glow[x] += light * weight.glow[near];
@@ -342,6 +400,10 @@ impl Axis {
 /// The curved screen glass, with its scanlines, dark corners and reflection.
 struct Glass {
     area: Rect,
+    /// From the edge of the glass to the first dot, across and down.
+    padding: (f32, f32),
+    /// How much the corners are darkened, 0 to 1.
+    corner: f32,
     scale: f32,
 }
 
@@ -351,13 +413,13 @@ impl Glass {
         let (x, y) = (x - self.area.x, y - self.area.y);
 
         // One dark line along the bottom third of each row of dots.
-        let line = (y - GLASS_PADDING).rem_euclid(PITCH) - (DOT - 0.5);
+        let line = (y - self.padding.1).rem_euclid(PITCH) - (DOT - 0.5);
         let line = 0.22 * coverage(line.abs() - 0.5, self.scale);
 
         let across = x / self.area.width * 2.0 - 1.0;
         let down = y / self.area.height * 2.0 - 1.0;
         let from_center = (across * across + down * down).sqrt() / 2.0_f32.sqrt();
-        let corner = 0.55 * smoothstep(0.55, 1.0, from_center);
+        let corner = self.corner * smoothstep(0.55, 1.0, from_center);
 
         // Crisp along its diagonal edge, fading away from the top left.
         let edge = x + y * 1.1 - 0.42 * self.area.width;
@@ -388,9 +450,9 @@ fn draw_unlit_dots(
     let mut unlit = Vec::with_capacity(across.len() * down.len() * 4);
     for (row, down_weight) in down.weights.iter().enumerate() {
         // The empty cells at each end hold no dots.
-        let in_rows = (down.cells[1].start..down.cells[HEIGHT].end).contains(&row);
+        let in_rows = (down.cells[1].start..down.cells[down.cells.len() - 2].end).contains(&row);
         for (column, across_weight) in across.weights.iter().enumerate() {
-            let in_columns = (across.cells[1].start..across.cells[WIDTH].end).contains(&column);
+            let in_columns = (across.cells[1].start..across.cells[across.cells.len() - 2].end).contains(&column);
             let covered = if in_rows && in_columns {
                 down_weight.dot.iter().sum::<f32>() * across_weight.dot.iter().sum::<f32>()
             } else {
@@ -412,17 +474,32 @@ fn draw_unlit_dots(
     unlit
 }
 
-fn draw_case(canvas: &mut Canvas, plastic: &Plastic) {
+/// The case's molded plastic, with a lip of height `lip` showing below it.
+fn draw_shell(canvas: &mut Canvas, plastic: &Plastic, case: Rect, radius: f32, lip: f32) {
     // The lip starts well below the top so its edges do not double up there.
-    let lip = Rect::new(0.0, CASE_HEIGHT / 2.0, CASE_WIDTH, CASE_HEIGHT / 2.0 + LIP);
-    canvas.panel(lip, CASE_RADIUS, None, |_, _| plastic.shadow);
+    let half = case.height / 2.0;
+    let under = Rect::new(case.x, case.y + half, case.width, half + lip);
+    canvas.panel(under, radius, None, |_, _| plastic.shadow);
     let edge = Edge {
         width: 2.0,
         top_left: plastic.highlight,
         bottom_right: plastic.shadow,
     };
+    canvas.panel(case, radius, Some(edge), |_, _| plastic.base);
+}
+
+/// Makes the bezel look sunken into the case.
+fn bezel_edge(width: f32) -> Edge {
+    Edge {
+        width,
+        top_left: rgb(0x08080a),
+        bottom_right: rgb(0x3a3a40),
+    }
+}
+
+fn draw_case(canvas: &mut Canvas, plastic: &Plastic) {
     let case = Rect::new(0.0, 0.0, CASE_WIDTH, CASE_HEIGHT);
-    canvas.panel(case, CASE_RADIUS, Some(edge), |_, _| plastic.base);
+    draw_shell(canvas, plastic, case, CASE_RADIUS, LIP);
 
     for (x, y, angle) in [
         (SCREW_X, TOP_STRIP_Y, 0.6),
@@ -742,7 +819,7 @@ mod tests {
         Look {
             color,
             case,
-            key_light: true,
+            ..Look::default()
         }
     }
 
@@ -907,6 +984,40 @@ mod tests {
             let mut renderer = Renderer::new(look, 1.0);
             let off = renderer.render(&DARK, false).clone();
             assert!(renderer.render(&DARK, true) == &off);
+        }
+    }
+
+    #[test]
+    fn compact_is_small_and_keeps_dots_on_whole_pixels() {
+        for (pixels, width, height) in [(1.0, 168, 64), (1.5, 252, 96), (2.0, 252, 96), (3.0, 420, 160)] {
+            let scale = compact_scale(pixels);
+            assert_eq!((scale * PITCH).fract(), 0.0);
+            let look = Look { compact: true, ..Look::default() };
+            let mut renderer = Renderer::new(look, scale);
+            let frame = renderer.render(&[0.0; COMPACT_WIDTH * COMPACT_HEIGHT], true);
+            assert_eq!((frame.width, frame.height), (width, height), "{pixels}");
+        }
+    }
+
+    #[test]
+    fn compact_redraws_cleanly_and_stays_inside_its_corners() {
+        let first: Vec<f32> =
+            (0..COMPACT_WIDTH * COMPACT_HEIGHT).map(|i| (i * 7 % 11) as f32 / 10.0).collect();
+        let full = [1.0; COMPACT_WIDTH * COMPACT_HEIGHT];
+        for case in CaseStyle::ALL {
+            for scale in [0.5, 0.75, 1.25] {
+                let look = Look { compact: true, ..look(ScreenColor::Green, case) };
+                let mut reused = Renderer::new(look, scale);
+                reused.render(&first, true);
+                let mut fresh = Renderer::new(look, scale);
+                let frame = fresh.render(&full, false);
+                assert!(reused.render(&full, false) == frame);
+                let (right, bottom) = (frame.width - 1, frame.height - 1);
+                for (x, y) in [(0, 0), (right, 0), (0, bottom), (right, bottom)] {
+                    assert_eq!(pixel(frame, x, y), [0; 4], "{case:?} at {scale}");
+                }
+                assert!(frame.pixels.as_chunks::<4>().0.iter().all(|p| p[..3].iter().all(|c| c <= &p[3])));
+            }
         }
     }
 
