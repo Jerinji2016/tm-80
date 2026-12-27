@@ -2,9 +2,9 @@
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
+use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
-    NSBackingStoreType, NSColor, NSEvent, NSPanel, NSScreen, NSStatusWindowLevel, NSView,
+    NSBackingStoreType, NSColor, NSEvent, NSImage, NSPanel, NSScreen, NSStatusWindowLevel, NSView,
     NSWindowCollectionBehavior, NSWindowStyleMask,
 };
 use objc2_core_foundation::{CFData, CFRetained, CGFloat};
@@ -154,28 +154,39 @@ impl Window {
     }
 
     fn make_image(&self, frame: &Frame) -> Option<CFRetained<CGImage>> {
-        let data = CFData::from_bytes(&frame.pixels);
-        let provider = CGDataProvider::with_cf_data(Some(&data))?;
         // Using the screen's own colors saves macOS converting every frame.
         let screen_space = self.panel.colorSpace().and_then(|s| s.CGColorSpace());
         let space = screen_space.map(CFRetained::from).or_else(CGColorSpace::new_device_rgb)?;
-        // Little-endian "first" alpha means the bytes run blue, green, red, alpha.
-        let info = CGBitmapInfo(CGImageByteOrderInfo::Order32Little.0 | CGImageAlphaInfo::PremultipliedFirst.0);
-        unsafe {
-            CGImage::new(
-                frame.width,
-                frame.height,
-                8,
-                32,
-                frame.width * 4,
-                Some(&space),
-                info,
-                Some(&provider),
-                std::ptr::null::<CGFloat>(),
-                false,
-                CGColorRenderingIntent::RenderingIntentDefault,
-            )
-        }
+        image_in(frame, &space)
+    }
+}
+
+/// The menu bar icon, for a picture with `scale` pixels per point.
+pub fn icon(frame: &Frame, scale: f64) -> Option<Retained<NSImage>> {
+    let image = image_in(frame, &*CGColorSpace::new_device_rgb()?)?;
+    let size = NSSize::new(frame.width as f64 / scale, frame.height as f64 / scale);
+    Some(NSImage::initWithCGImage_size(NSImage::alloc(), &image, size))
+}
+
+fn image_in(frame: &Frame, space: &CGColorSpace) -> Option<CFRetained<CGImage>> {
+    let data = CFData::from_bytes(&frame.pixels);
+    let provider = CGDataProvider::with_cf_data(Some(&data))?;
+    // Little-endian "first" alpha means the bytes run blue, green, red, alpha.
+    let info = CGBitmapInfo(CGImageByteOrderInfo::Order32Little.0 | CGImageAlphaInfo::PremultipliedFirst.0);
+    unsafe {
+        CGImage::new(
+            frame.width,
+            frame.height,
+            8,
+            32,
+            frame.width * 4,
+            Some(space),
+            info,
+            Some(&provider),
+            std::ptr::null::<CGFloat>(),
+            false,
+            CGColorRenderingIntent::RenderingIntentDefault,
+        )
     }
 }
 

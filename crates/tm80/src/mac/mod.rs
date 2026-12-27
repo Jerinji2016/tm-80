@@ -9,21 +9,21 @@ use std::time::Instant;
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject};
-use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSApplication, NSApplicationActivationPolicy,
-    NSApplicationDelegate, NSApplicationDidChangeScreenParametersNotification, NSEvent, NSImage,
+    NSApplicationDelegate, NSApplicationDidChangeScreenParametersNotification, NSEvent,
     NSMenu, NSMenuDelegate, NSMenuItem, NSStatusBar, NSStatusItem, NSVariableStatusItemLength,
     NSView, NSWindowDidChangeBackingPropertiesNotification, NSWindowDidMoveNotification,
     NSWorkspace, NSWorkspaceDidActivateApplicationNotification, NSWorkspaceDidWakeNotification,
 };
 use objc2_core_graphics::{CGPreflightListenEventAccess, CGRequestListenEventAccess};
 use objc2_foundation::{
-    NSData, NSNotification, NSNotificationCenter, NSRunLoop, NSRunLoopCommonModes, NSSize, NSString, NSTimer,
+    NSNotification, NSNotificationCenter, NSRunLoop, NSRunLoopCommonModes, NSString, NSTimer,
     NSURL, ns_string,
 };
 use tm80_core::keys::translate_mac;
-use tm80_core::render::{CaseStyle, ScreenColor};
+use tm80_core::render::{CaseStyle, ScreenColor, menu_icon};
 use tm80_core::tracker::KeyInput;
 
 use crate::app::{App, Block};
@@ -41,8 +41,8 @@ struct Shell {
     scale: f64,
     listener: Option<Listener>,
     delegate: Retained<Delegate>,
-    /// Kept so the menu bar icon stays.
-    _status: Retained<NSStatusItem>,
+    /// The menu bar icon.
+    status: Retained<NSStatusItem>,
     timer: Option<Retained<NSTimer>>,
     /// Bundle identifier and name of the app being used.
     front_app: Option<(String, String)>,
@@ -76,16 +76,6 @@ impl Shell {
         let settings = Settings::load();
         let window = Window::new(mtm, Handlers { menu: show_menu, double_click: toggle_compact });
         let status = NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
-        if let Some(button) = status.button(mtm) {
-            let data = NSData::with_bytes(include_bytes!("../../../../assets/menu-bar.png"));
-            if let Some(image) = NSImage::initWithData(NSImage::alloc(), &data) {
-                // The picture has twice the detail, for high-resolution screens.
-                let pixels = image.size();
-                image.setSize(NSSize::new(pixels.width / 2.0, pixels.height / 2.0));
-                image.setAccessibilityDescription(Some(ns_string!("TM-80")));
-                button.setImage(Some(&image));
-            }
-        }
         let menu = NSMenu::new(mtm);
         menu.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
         status.setMenu(Some(&menu));
@@ -99,7 +89,7 @@ impl Shell {
             settings,
             listener: None,
             delegate,
-            _status: status,
+            status,
             timer: None,
             front_app: None,
             started: Instant::now(),
@@ -107,6 +97,7 @@ impl Shell {
             moved: false,
             demo,
         };
+        shell.draw_icon();
         shell.app_changed();
         shell.check_system();
         shell.refresh();
@@ -205,7 +196,20 @@ impl Shell {
         }
     }
 
+    /// Matches the menu bar icon to the screen color and case.
+    fn draw_icon(&self) {
+        // Twice the detail, for high-resolution screens.
+        let picture = menu_icon(self.settings.look(), 2.0);
+        if let Some(button) = self.status.button(self.delegate.mtm())
+            && let Some(image) = window::icon(&picture, 2.0)
+        {
+            image.setAccessibilityDescription(Some(ns_string!("TM-80")));
+            button.setImage(Some(&image));
+        }
+    }
+
     fn look_changed(&mut self) {
+        self.draw_icon();
         self.redraw();
         self.fit_on_screen();
         self.save();

@@ -497,6 +497,32 @@ fn bezel_edge(width: f32) -> Edge {
     }
 }
 
+/// The Mac menu bar icon, 18 × 18 points: a tiny display with the end of a word
+/// and the cursor, in the colors of `look`. `scale` is pixels per point.
+pub fn menu_icon(look: Look, scale: f32) -> Frame {
+    let mut canvas = Canvas::new((18.0, 18.0), scale);
+    let (rim, lip) = match look.case.plastic() {
+        // A little lighter than the case, to stand out on a dark menu bar.
+        Some(p) => (mix(p.base, p.highlight, 0.6), p.shadow),
+        None => (rgb(0x3a3a40), rgb(0x17171a)),
+    };
+    canvas.panel(Rect::new(0.0, 3.0, 18.0, 14.5), 4.0, None, |_, _| lip);
+    let case = Rect::new(0.0, 0.5, 18.0, 16.0);
+    canvas.panel(case, 4.0, None, |_, _| rim);
+    let glass = rgb(0x0c0803);
+    canvas.panel(case.inset(1.5), 2.5, None, |_, _| glass);
+    let color = look.color.rgb();
+    for (x, y, width, height, level) in [
+        (3.5, 7.5, 2.0, 2.5, 0.45),
+        (6.5, 7.5, 2.0, 2.5, 0.75),
+        (10.0, 4.5, 4.0, 8.0, 1.0),
+    ] {
+        let lit = mix(glass, color, level);
+        canvas.panel(Rect::new(x, y, width, height), 0.0, None, |_, _| lit);
+    }
+    canvas.frame
+}
+
 fn draw_case(canvas: &mut Canvas, plastic: &Plastic) {
     let case = Rect::new(0.0, 0.0, CASE_WIDTH, CASE_HEIGHT);
     draw_shell(canvas, plastic, case, CASE_RADIUS, LIP);
@@ -1017,6 +1043,23 @@ mod tests {
                     assert_eq!(pixel(frame, x, y), [0; 4], "{case:?} at {scale}");
                 }
                 assert!(frame.pixels.as_chunks::<4>().0.iter().all(|p| p[..3].iter().all(|c| c <= &p[3])));
+            }
+        }
+    }
+
+    #[test]
+    fn the_menu_icon_follows_the_look() {
+        for color in ScreenColor::ALL {
+            for case in CaseStyle::ALL {
+                let icon = menu_icon(look(color, case), 2.0);
+                assert_eq!((icon.width, icon.height), (36, 36));
+                assert_eq!(pixel(&icon, 0, 0), [0; 4]);
+                let [r, g, b] = color.rgb().map(to_byte);
+                // The cursor covers whole pixels: 10 to 14 points across, 4.5 to 12.5 down.
+                for (x, y) in [(20, 9), (27, 24)] {
+                    assert_eq!(pixel(&icon, x, y), [b, g, r, 255], "{color:?} {case:?}");
+                }
+                assert_ne!(pixel(&icon, 19, 9), pixel(&icon, 20, 9));
             }
         }
     }
