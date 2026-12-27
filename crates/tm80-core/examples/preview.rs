@@ -8,7 +8,7 @@ use std::time::Instant;
 use std::{fs, io};
 
 use tm80_core::engine::Snapshot;
-use tm80_core::render::{CaseStyle, Frame, Look, Renderer, ScreenColor, compact_scale};
+use tm80_core::render::{CaseStyle, Frame, Look, Renderer, ScreenColor, compact_scale, menu_icon};
 use tm80_core::screen::{HEIGHT, ScreenMode, WIDTH, compose, compose_compact};
 use tm80_core::tracker::TrackedWord;
 use tm80_core::words::Verdict::{Correct, Misspelled};
@@ -97,6 +97,12 @@ fn main() -> io::Result<()> {
         let path = folder.join(format!("{name}.png"));
         fs::write(&path, png(frame))?;
         println!("{} ({} x {})", path.display(), frame.width, frame.height);
+    }
+
+    for (name, look) in [("icon", cream), ("icon-dark", dark), ("icon-screen-only", bare)] {
+        let path = folder.join(format!("{name}.png"));
+        fs::write(&path, png(&menu_icon(look, 2.0)))?;
+        println!("{}", path.display());
     }
 
     let mut renderer = Renderer::new(cream, 2.0);
