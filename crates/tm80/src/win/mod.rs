@@ -36,7 +36,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     RegisterClassW, RegisterWindowMessageW, SPI_GETCLIENTAREAANIMATION,
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetTimer, SystemParametersInfoW, WINEVENT_OUTOFCONTEXT,
     WINEVENT_SKIPOWNPROCESS, WM_APP, WM_CONTEXTMENU, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED,
-    WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_NCHITTEST, WM_RBUTTONUP,
+    WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_RBUTTONUP,
     WM_TIMER, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
     WS_POPUP,
 };
@@ -44,7 +44,7 @@ use windows::core::{BOOL, PCWSTR, PWSTR, w};
 
 use crate::app::{App, Block};
 use crate::focus::{Field, FocusGate};
-use crate::settings::Settings;
+use crate::settings::{Settings, keep_corner};
 use listener::Heard;
 use menu::Choice;
 use window::Window;
@@ -289,6 +289,15 @@ impl Shell {
         self.position_changed();
     }
 
+    fn toggle_compact(&mut self) {
+        let before = self.window.rect();
+        self.settings.compact = !self.settings.compact;
+        self.redraw();
+        let after = self.window.rect();
+        self.place(Some(keep_corner(before, after.width, after.height, &window::screens())));
+        self.position_changed();
+    }
+
     /// Draws everything afresh for the current settings and screen.
     fn redraw(&mut self) {
         self.scale = self.window.scale();
@@ -347,6 +356,7 @@ impl Shell {
             color: self.settings.color,
             case: self.settings.case,
             size: self.settings.size,
+            compact: self.settings.compact,
             front_app: self.front_app.as_ref().map(|(id, name)| {
                 (name.clone(), self.settings.ignored_apps.contains(id))
             }),
@@ -377,6 +387,7 @@ impl Shell {
                 self.settings.size = size;
                 self.look_changed();
             }
+            Choice::Compact => self.toggle_compact(),
             Choice::Quit => {}
         }
         self.refresh();
@@ -400,6 +411,8 @@ unsafe extern "system" fn on_message(
         // Lets the window be dragged from anywhere on it.
         WM_NCHITTEST => return LRESULT(HTCAPTION as isize),
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
+        // The whole window counts as a title bar, so this is any double-click.
+        WM_NCLBUTTONDBLCLK => drop(with_shell(Shell::toggle_compact)),
         WM_ENTERSIZEMOVE => drop(with_shell(|s| s.dragging = true)),
         WM_EXITSIZEMOVE => drop(with_shell(Shell::drag_ended)),
         // The whole window counts as a title bar, and right-clicking one of

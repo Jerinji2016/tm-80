@@ -8,8 +8,8 @@ use std::time::Instant;
 use std::{fs, io};
 
 use tm80_core::engine::Snapshot;
-use tm80_core::render::{CaseStyle, Frame, Look, Renderer, ScreenColor};
-use tm80_core::screen::{HEIGHT, ScreenMode, WIDTH, compose};
+use tm80_core::render::{CaseStyle, Frame, Look, Renderer, ScreenColor, compact_scale};
+use tm80_core::screen::{HEIGHT, ScreenMode, WIDTH, compose, compose_compact};
 use tm80_core::tracker::TrackedWord;
 use tm80_core::words::Verdict::{Correct, Misspelled};
 
@@ -30,6 +30,7 @@ fn main() -> io::Result<()> {
         58,
         92,
     );
+    let after_misspelled = live(&[("please", false), ("recieve", true)], "my", 58, 92);
     let perfect = live(
         &[("a", false), ("full", false), ("speed", false)],
         "burst",
@@ -47,7 +48,7 @@ fn main() -> io::Result<()> {
     let look = |color, case| Look {
         color,
         case,
-        key_light: true,
+        ..Look::default()
     };
     let cream = look(ScreenColor::Amber, CaseStyle::Cream);
     for (name, look, mode, key_light, scale) in [
@@ -75,6 +76,24 @@ fn main() -> io::Result<()> {
     ] {
         let mut renderer = Renderer::new(look, scale);
         let frame = renderer.render(&compose(mode, true), key_light);
+        let path = folder.join(format!("{name}.png"));
+        fs::write(&path, png(frame))?;
+        println!("{} ({} x {})", path.display(), frame.width, frame.height);
+    }
+
+    let dark = look(ScreenColor::Green, CaseStyle::Dark);
+    let bare = look(ScreenColor::Ice, CaseStyle::ScreenOnly);
+    for (name, look, mode, pixels) in [
+        ("compact", cream, &typing, 2.0),
+        ("compact-dark", dark, &perfect, 2.0),
+        ("compact-screen-only", bare, &typing, 2.0),
+        ("compact-misspelled", cream, &after_misspelled, 2.0),
+        ("compact-idle", cream, &idle, 2.0),
+        ("compact-no-signal", cream, &ScreenMode::NoSignal, 2.0),
+        ("compact-scale-1", cream, &typing, 1.0),
+    ] {
+        let mut renderer = Renderer::new(Look { compact: true, ..look }, compact_scale(pixels));
+        let frame = renderer.render(&compose_compact(mode, true), false);
         let path = folder.join(format!("{name}.png"));
         fs::write(&path, png(frame))?;
         println!("{} ({} x {})", path.display(), frame.width, frame.height);

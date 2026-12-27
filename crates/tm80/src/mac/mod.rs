@@ -27,7 +27,7 @@ use tm80_core::render::{CaseStyle, ScreenColor};
 use tm80_core::tracker::KeyInput;
 
 use crate::app::{App, Block};
-use crate::settings::{Settings, Size};
+use crate::settings::{Settings, Size, keep_corner};
 use listener::{Heard, Listener, is_secure_input_on};
 use window::{Handlers, Window};
 
@@ -74,7 +74,7 @@ pub fn run() {
 impl Shell {
     fn new(mtm: MainThreadMarker, delegate: Retained<Delegate>) -> Self {
         let settings = Settings::load();
-        let window = Window::new(mtm, Handlers { menu: show_menu });
+        let window = Window::new(mtm, Handlers { menu: show_menu, double_click: toggle_compact });
         let status = NSStatusBar::systemStatusBar().statusItemWithLength(NSVariableStatusItemLength);
         if let Some(button) = status.button(mtm) {
             let data = NSData::with_bytes(include_bytes!("../../../../assets/menu-bar.png"));
@@ -211,6 +211,17 @@ impl Shell {
         self.save();
     }
 
+    fn toggle_compact(&mut self) {
+        let before = self.window.rect();
+        self.settings.compact = !self.settings.compact;
+        self.redraw();
+        let after = self.window.rect();
+        let screens = window::screens(self.delegate.mtm());
+        self.place(Some(keep_corner(before, after.width, after.height, &screens)));
+        self.moved = true;
+        self.save_position();
+    }
+
     /// Draws everything afresh for the current settings and screen.
     fn redraw(&mut self) {
         self.scale = self.window.scale();
@@ -252,6 +263,7 @@ impl Shell {
             color: self.settings.color,
             case: self.settings.case,
             size: self.settings.size,
+            compact: self.settings.compact,
             front_app: self.front_app.as_ref().map(|(id, name)| {
                 (name.clone(), self.settings.ignored_apps.contains(id))
             }),
@@ -379,6 +391,11 @@ define_class!(
             });
         }
 
+        #[unsafe(method(toggleCompact:))]
+        fn toggle_compact(&self, _: &AnyObject) {
+            toggle_compact();
+        }
+
         #[unsafe(method(pickSize:))]
         fn pick_size(&self, item: &NSMenuItem) {
             with_shell(|s| {
@@ -453,6 +470,10 @@ impl Delegate {
             menu::fill(menu, &state, self, self.mtm());
         }
     }
+}
+
+fn toggle_compact() {
+    with_shell(Shell::toggle_compact);
 }
 
 fn show_menu(event: &NSEvent, view: &NSView) {

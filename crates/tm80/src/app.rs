@@ -1,7 +1,7 @@
 //! What the app does, apart from talking to the system.
 
 use tm80_core::engine::{EngineConfig, TypingEngine};
-use tm80_core::render::{Frame, Renderer};
+use tm80_core::render::{Frame, Renderer, compact_scale};
 use tm80_core::screen::{self, Afterglow, ScreenMode};
 use tm80_core::tracker::KeyInput;
 use tm80_core::words;
@@ -35,6 +35,7 @@ pub struct App {
     engine: TypingEngine,
     afterglow: Afterglow,
     renderer: Renderer,
+    compact: bool,
     block: Option<Block>,
     paused: bool,
     last_key: f64,
@@ -52,6 +53,7 @@ impl App {
             engine: TypingEngine::new(EngineConfig::default(), words::verdict),
             afterglow: Afterglow::new(),
             renderer: new_renderer(settings, scale),
+            compact: settings.compact,
             block: None,
             paused: false,
             last_key: f64::NEG_INFINITY,
@@ -100,6 +102,7 @@ impl App {
 
     pub fn set_look(&mut self, settings: &Settings, scale: f32) {
         self.renderer = new_renderer(settings, scale);
+        self.compact = settings.compact;
         self.stale = true;
     }
 
@@ -115,7 +118,8 @@ impl App {
         let since_key = time - self.last_key;
         let awake = matches!(&mode, ScreenMode::Live(s) if !s.idle);
         let cursor_on = reduce_motion || ((since_key / BLINK) as u64).is_multiple_of(2);
-        let target = screen::compose(&mode, awake && cursor_on);
+        let compose = if self.compact { screen::compose_compact } else { screen::compose };
+        let target = compose(&mode, awake && cursor_on);
         let fading = self.afterglow.step(&target, !reduce_motion);
         let light = self.block.is_none() && since_key < KEY_LIGHT;
 
@@ -166,7 +170,12 @@ impl App {
 
 /// `scale` is the screen's own pixels per unit, before the chosen size.
 fn new_renderer(settings: &Settings, scale: f32) -> Renderer {
-    Renderer::new(settings.look(), scale * settings.size.factor())
+    let scale = if settings.compact {
+        compact_scale(scale)
+    } else {
+        scale * settings.size.factor()
+    };
+    Renderer::new(settings.look(), scale)
 }
 
 #[cfg(test)]
@@ -214,6 +223,22 @@ mod tests {
         let now = text(&mut a, "hello the", 0.0);
         assert_eq!(live(&a, now).words.len(), 2);
         assert!(a.tick(now, false).redraw);
+    }
+
+    #[test]
+    fn switching_to_compact_and_back_keeps_the_scores() {
+        let mut a = app();
+        let now = text(&mut a, "hello the ", 0.0);
+        a.tick(now, false);
+        let full = (a.frame().width, a.frame().height);
+        let before = live(&a, now);
+        for (compact, size) in [(true, (168, 64)), (false, full)] {
+            let settings = Settings { compact, ..Settings::default() };
+            a.set_look(&settings, 1.0);
+            assert!(a.tick(now, false).redraw);
+            assert_eq!((a.frame().width, a.frame().height), size);
+            assert_eq!(live(&a, now), before);
+        }
     }
 
     #[test]

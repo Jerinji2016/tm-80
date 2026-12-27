@@ -38,6 +38,7 @@ define_class!(
 
 pub struct Handlers {
     pub menu: fn(&NSEvent, &NSView),
+    pub double_click: fn(),
 }
 
 define_class!(
@@ -55,7 +56,9 @@ define_class!(
 
         #[unsafe(method(mouseDown:))]
         fn mouse_down(&self, event: &NSEvent) {
-            if let Some(window) = self.window() {
+            if event.clickCount() == 2 {
+                (self.ivars().double_click)();
+            } else if let Some(window) = self.window() {
                 window.performWindowDragWithEvent(event);
             }
         }
@@ -132,20 +135,22 @@ impl Window {
     /// Moves to `origin`, or near the bottom right of the main screen, and
     /// makes sure the whole window can be seen.
     pub fn place(&self, mtm: MainThreadMarker, origin: Option<(f64, f64)>) {
-        let size = self.panel.frame().size;
+        let size = self.rect();
         let (x, y) = origin.unwrap_or_else(|| {
             let area = NSScreen::mainScreen(mtm).map_or(NSRect::ZERO, |s| s.visibleFrame());
             (area.origin.x + area.size.width - size.width - 24.0, area.origin.y + 24.0)
         });
-        let screens: Vec<Rect> = NSScreen::screens(mtm).iter().map(|s| rect(s.frame())).collect();
-        let wanted = Rect { x, y, width: size.width, height: size.height };
-        let (x, y) = fit_on_screen(wanted, &screens);
+        let (x, y) = fit_on_screen(Rect { x, y, ..size }, &screens(mtm));
         self.panel.setFrameOrigin(NSPoint::new(x, y));
     }
 
     pub fn origin(&self) -> (f64, f64) {
         let origin = self.panel.frame().origin;
         (origin.x, origin.y)
+    }
+
+    pub fn rect(&self) -> Rect {
+        rect(self.panel.frame())
     }
 
     fn make_image(&self, frame: &Frame) -> Option<CFRetained<CGImage>> {
@@ -172,6 +177,10 @@ impl Window {
             )
         }
     }
+}
+
+pub fn screens(mtm: MainThreadMarker) -> Vec<Rect> {
+    NSScreen::screens(mtm).iter().map(|s| rect(s.frame())).collect()
 }
 
 fn rect(r: NSRect) -> Rect {
