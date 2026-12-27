@@ -4,13 +4,32 @@
 
 A small retro display that floats on your desktop and shows how fast and how accurately you type, in almost any app. It runs on Mac and Windows.
 
-- **Words:** the word you are typing is at the right, and earlier words fade out to the left. Misspelled words show as dark letters on a lit block.
+<img src="docs/images/full-amber.png" width="580" alt="The full display: a cream case around an amber dot screen showing the words the quick brown fox, 72 WPM and 96% accuracy">
+
+- **Words:** the word you are typing is at the right, and earlier words fade out to the left. Misspelled words show as dark letters on a lit block, like "recieve" below.
 - **Speed:** words per minute over your last 15 seconds of typing. Pauses do not lower it.
 - **Accuracy:** how many of your last 50 words are spelled correctly, in US or British English. Typos you fix do not count. Names, initials, web addresses and code are left out.
 
+<img src="docs/images/full-misspelled.png" width="580" alt="The full display with the misspelled word recieve shown as dark letters on a lit block">
+
+## Using it
+
 Drag the display anywhere. Right-click it, or use its icon in the menu bar (Mac) or notification area (Windows), to pause, reset, make it compact, change its colors, hide the case, ignore an app or quit.
 
+### Compact
+
+<img src="docs/images/compact-amber.png" width="252" alt="The compact display: a tick, the word fox, 72 wpm and 96%"> <img src="docs/images/compact-misspelled.png" width="252" alt="The compact display with a cross beside the word my, 58 wpm and 92%">
+
 Double-click the display to switch between full and compact. Compact shows only the word you are typing, your speed and your accuracy. The mark beside the word is the score of the one before it: a tick if it was correct, a cross if it was misspelled, or a dash if it was not scored.
+
+### Colors and cases
+
+The screen can be amber, green or ice, and the case cream, dark or hidden. Any color works with any case.
+
+| Green, dark case | Ice, no case |
+|---|---|
+| <img src="docs/images/full-green.png" width="400" alt="The full display in green with a dark case"> | <img src="docs/images/full-ice.png" width="400" alt="The full display in ice blue without a case"> |
+| <img src="docs/images/compact-green.png" width="252" alt="The compact display in green with a dark case"> | <img src="docs/images/compact-ice.png" width="237" alt="The compact display in ice blue without a case"> |
 
 ## Privacy
 
