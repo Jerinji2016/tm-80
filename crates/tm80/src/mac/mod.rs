@@ -27,7 +27,7 @@ use tm80_core::render::{CaseStyle, ScreenColor, menu_icon};
 use tm80_core::tracker::KeyInput;
 
 use crate::app::{App, Block};
-use crate::settings::{Settings, Size, keep_corner};
+use crate::settings::{Settings, keep_corner};
 use listener::{Heard, Listener, is_secure_input_on};
 use window::{Handlers, Window};
 
@@ -266,7 +266,6 @@ impl Shell {
             needs_permission: self.listener.is_none() && self.demo.is_none(),
             color: self.settings.color,
             case: self.settings.case,
-            size: self.settings.size,
             compact: self.settings.compact,
             front_app: self.front_app.as_ref().map(|(id, name)| {
                 (name.clone(), self.settings.ignored_apps.contains(id))
@@ -398,14 +397,6 @@ define_class!(
         #[unsafe(method(toggleCompact:))]
         fn toggle_compact(&self, _: &AnyObject) {
             toggle_compact();
-        }
-
-        #[unsafe(method(pickSize:))]
-        fn pick_size(&self, item: &NSMenuItem) {
-            with_shell(|s| {
-                s.settings.size = Size::ALL[item.tag() as usize];
-                s.look_changed();
-            });
         }
 
         #[unsafe(method(quit:))]

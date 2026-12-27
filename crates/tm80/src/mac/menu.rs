@@ -7,15 +7,12 @@ use objc2_app_kit::{NSControlStateValueOff, NSControlStateValueOn, NSMenu, NSMen
 use objc2_foundation::{NSString, ns_string};
 use tm80_core::render::{CaseStyle, ScreenColor};
 
-use crate::settings::Size;
-
 /// What the menu needs to know.
 pub struct State {
     pub paused: bool,
     pub needs_permission: bool,
     pub color: ScreenColor,
     pub case: CaseStyle,
-    pub size: Size,
     pub compact: bool,
     /// Name of the app in front, and whether it is ignored.
     pub front_app: Option<(String, bool)>,
@@ -36,10 +33,6 @@ pub fn fill(menu: &NSMenu, state: &State, target: &AnyObject, mtm: MainThreadMar
     }
     menu.addItem(&NSMenuItem::separatorItem(mtm));
     menu.addItem(&builder.item("Compact", sel!(toggleCompact:), state.compact, 0));
-    if !state.compact {
-        let sizes = [("Small", Size::Small), ("Medium", Size::Medium), ("Large", Size::Large)];
-        menu.addItem(&builder.choices("Size", sel!(pickSize:), &sizes.map(|(n, s)| (n, s == state.size))));
-    }
     let colors = [("Amber", ScreenColor::Amber), ("Green", ScreenColor::Green), ("Ice", ScreenColor::Ice)];
     menu.addItem(&builder.choices("Screen color", sel!(pickColor:), &colors.map(|(n, c)| (n, c == state.color))));
     let cases = [("Cream", CaseStyle::Cream), ("Dark", CaseStyle::Dark), ("Screen only", CaseStyle::ScreenOnly)];

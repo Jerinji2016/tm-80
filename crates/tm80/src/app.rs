@@ -30,6 +30,9 @@ pub struct Tick {
 const FRAME: f64 = 1.0 / 30.0;
 const BLINK: f64 = 0.45;
 const KEY_LIGHT: f64 = 0.09;
+/// Points per unit of the full display. Half keeps every dot of the screen on
+/// whole pixels, which keeps it sharp.
+const FULL_SIZE: f32 = 0.5;
 
 pub struct App {
     engine: TypingEngine,
@@ -168,12 +171,12 @@ impl App {
     }
 }
 
-/// `scale` is the screen's own pixels per unit, before the chosen size.
+/// `scale` is the screen's own pixels per point.
 fn new_renderer(settings: &Settings, scale: f32) -> Renderer {
     let scale = if settings.compact {
         compact_scale(scale)
     } else {
-        scale * settings.size.factor()
+        scale * FULL_SIZE
     };
     Renderer::new(settings.look(), scale)
 }
@@ -181,7 +184,6 @@ fn new_renderer(settings: &Settings, scale: f32) -> Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::Size;
 
     fn app() -> App {
         App::new(&Settings::default(), 1.0)
@@ -354,20 +356,18 @@ mod tests {
     }
 
     #[test]
-    fn size_changes_the_picture_at_any_screen_scale() {
-        for scale in [1.0, 2.0] {
-            let widths = Size::ALL.map(|size| {
-                let settings = Settings { size, ..Settings::default() };
+    fn each_display_keeps_its_size_at_any_screen_scale() {
+        for (compact, width) in [(false, 290.0), (true, 126.0)] {
+            let settings = Settings { compact, ..Settings::default() };
+            for scale in [2.0, 4.0] {
                 let mut a = App::new(&Settings::default(), 1.0);
                 a.set_look(&settings, scale);
                 a.tick(0.0, false);
-                let changed = a.frame().width;
+                assert_eq!(a.frame().width as f32 / scale, width);
                 let mut b = App::new(&settings, scale);
                 b.tick(0.0, false);
-                assert_eq!(b.frame().width, changed);
-                changed as f32 / scale
-            });
-            assert_eq!(widths, [290.0, 435.0, 580.0]);
+                assert_eq!(b.frame().width, a.frame().width);
+            }
         }
     }
 

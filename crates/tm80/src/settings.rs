@@ -11,38 +11,13 @@ use tm80_core::render::{CaseStyle, Look, ScreenColor};
 pub struct Settings {
     pub color: ScreenColor,
     pub case: CaseStyle,
-    pub size: Size,
-    /// Whether the small two-line display is shown. `size` does not affect it.
+    /// Whether the small two-line display is shown.
     pub compact: bool,
     /// Window position, in the system's own coordinates.
     pub origin: Option<(f64, f64)>,
     /// Bundle identifiers on Mac, program names on Windows.
     pub ignored_apps: Vec<String>,
     pub seen_intro: bool,
-}
-
-/// Sizes that put every dot of the screen on whole pixels, which keeps the
-/// display sharp.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Size {
-    Small,
-    #[default]
-    Medium,
-    Large,
-}
-
-impl Size {
-    pub const ALL: [Self; 3] = [Self::Small, Self::Medium, Self::Large];
-
-    /// How much of the full size this is.
-    pub fn factor(self) -> f32 {
-        match self {
-            Self::Small => 0.5,
-            Self::Medium => 0.75,
-            Self::Large => 1.0,
-        }
-    }
 }
 
 impl Settings {
@@ -155,7 +130,6 @@ mod tests {
         let settings = Settings {
             color: ScreenColor::Ice,
             case: CaseStyle::ScreenOnly,
-            size: Size::Small,
             compact: true,
             origin: Some((-120.0, 40.5)),
             ignored_apps: vec!["com.example.editor".into()],
@@ -178,12 +152,12 @@ mod tests {
     }
 
     #[test]
-    fn settings_saved_before_sizes_existed_still_load() {
-        let path = temp("no-size");
+    fn settings_saved_by_earlier_versions_still_load() {
+        let path = temp("earlier");
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(&path, r#"{"color":"ice","case":"dark","origin":[5.0,6.0]}"#).unwrap();
+        fs::write(&path, r#"{"color":"ice","case":"dark","size":"large","origin":[5.0,6.0]}"#).unwrap();
         let settings = Settings::load_from(&path);
-        assert_eq!((settings.color, settings.size), (ScreenColor::Ice, Size::Medium));
+        assert_eq!((settings.color, settings.case), (ScreenColor::Ice, CaseStyle::Dark));
         assert!(!settings.compact);
         assert_eq!(settings.origin, Some((5.0, 6.0)));
         fs::remove_dir_all(path.parent().unwrap()).unwrap();

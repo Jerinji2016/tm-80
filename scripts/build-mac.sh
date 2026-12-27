@@ -46,8 +46,12 @@ cat > "$app/Contents/Info.plist" <<PLIST
 PLIST
 
 # macOS ties the Input Monitoring permission to the signature, so a stable
-# identity keeps it from being asked for again after each build.
-identity=$(security find-identity -v -p codesigning | awk '/[0-9]+\)/ {print $2; exit}')
+# identity keeps it from being asked for again after each build. A self-signed
+# certificate called "TM-80 local signing" is enough, and need not be trusted.
+identity=$(security find-identity -p codesigning | awk '/"TM-80 local signing"/ {print $2; exit}')
+if [[ -z "$identity" ]]; then
+  identity=$(security find-identity -v -p codesigning | awk '/[0-9]+\)/ {print $2; exit}')
+fi
 if [[ -z "$identity" ]]; then
   echo "warning: no signing identity found; macOS will ask for permission after every build" >&2
   identity=-
