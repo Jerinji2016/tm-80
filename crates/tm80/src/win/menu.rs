@@ -9,8 +9,6 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{HSTRING, PCWSTR};
 
-use crate::settings::Size;
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Choice {
     Pause,
@@ -18,12 +16,11 @@ pub enum Choice {
     Ignore,
     Color(ScreenColor),
     Case(CaseStyle),
-    Size(Size),
     Compact,
     Quit,
 }
 
-const CHOICES: [Choice; 14] = [
+const CHOICES: [Choice; 11] = [
     Choice::Pause,
     Choice::Reset,
     Choice::Ignore,
@@ -33,9 +30,6 @@ const CHOICES: [Choice; 14] = [
     Choice::Case(CaseStyle::Cream),
     Choice::Case(CaseStyle::Dark),
     Choice::Case(CaseStyle::ScreenOnly),
-    Choice::Size(Size::Small),
-    Choice::Size(Size::Medium),
-    Choice::Size(Size::Large),
     Choice::Compact,
     Choice::Quit,
 ];
@@ -45,7 +39,6 @@ pub struct State {
     pub paused: bool,
     pub color: ScreenColor,
     pub case: CaseStyle,
-    pub size: Size,
     pub compact: bool,
     /// Name of the app in front, and whether it is ignored.
     pub front_app: Option<(String, bool)>,
@@ -66,13 +59,6 @@ pub fn ask(window: HWND, state: &State) -> Option<Choice> {
         }
         separate(menu);
         add(menu, "Compact", Choice::Compact, state.compact);
-        if !state.compact {
-            let sizes = CreatePopupMenu().ok()?;
-            for (name, size) in ["Small", "Medium", "Large"].into_iter().zip(Size::ALL) {
-                add(sizes, name, Choice::Size(size), size == state.size);
-            }
-            let _ = AppendMenuW(menu, MF_POPUP, sizes.0 as usize, &HSTRING::from("Size"));
-        }
         let colors = CreatePopupMenu().ok()?;
         for (name, color) in ["Amber", "Green", "Ice"].into_iter().zip(ScreenColor::ALL) {
             add(colors, name, Choice::Color(color), color == state.color);
