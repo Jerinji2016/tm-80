@@ -1,0 +1,52 @@
+# Keeps a release PR open with the next version and its changelog. Merging that
+# PR tags the version, creates the GitHub release and attaches both builds.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@v5
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          target-branch: main
+
+  build:
+    name: Build
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    uses: ./.github/workflows/build.yml
+
+  publish:
+    needs: [release-please, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: release
+          merge-multiple: true
+      # Naming the files stops the upload if a build has a different version.
+      - name: Upload release assets
+        run: gh release upload "$TAG" "release/TM-80-${TAG#v}-mac.zip" "release/TM-80-${TAG#v}-windows.zip" --clobber
+        env:
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

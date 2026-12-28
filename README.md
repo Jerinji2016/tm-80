@@ -12,6 +12,13 @@ A small retro display that floats on your desktop and shows how fast and how acc
 
 <img src="docs/images/full-misspelled.png" width="580" alt="The full display with the misspelled word recieve shown as dark letters on a lit block">
 
+## Installing
+
+Download the latest version from [Releases](https://github.com/Jerinji2016/tm-80/releases) and unzip it.
+
+- **Mac 14 or later:** move TM-80 to Applications and open it. macOS blocks it the first time, because Apple has not notarized it: go to System Settings > Privacy & Security and choose Open Anyway. Then allow TM-80 under Input Monitoring. After an update, you may need to remove it from that list and allow it again.
+- **Windows 10 22H2 or later:** run `TM-80.exe`. If Windows warns about an unknown publisher, choose More info, then Run anyway.
+
 ## Using it
 
 Drag the display anywhere. Right-click it, or use its icon in the menu bar (Mac) or notification area (Windows), to pause, reset, make it compact, change its colors, hide the case, ignore an app or quit.
@@ -54,6 +61,12 @@ Building for Windows on a Mac also needs `brew install mingw-w64` and `rustup ta
 Run the tests with `cargo test`. Add `--demo` when starting the app to see it type by itself.
 
 On first launch on a Mac, allow TM-80 under System Settings > Privacy & Security > Input Monitoring. Until then the display reads `NO SIGNAL`.
+
+## Release flow
+
+Changes go to `main` through pull requests, squash-merged, with titles that follow [Conventional Commits](https://www.conventionalcommits.org), such as `feat(app): add a blue screen`. Each one is tested and built for Mac and Windows.
+
+release-please keeps a release PR open on `main` with the next version and its changelog. Merging it tags `vX.Y.Z`, creates the GitHub release and attaches both builds. Only `feat`, `fix` and breaking changes lead to a new version.
 
 ## Limits
 

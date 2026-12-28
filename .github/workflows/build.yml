@@ -1,0 +1,58 @@
+# Tests TM-80 and builds it for Mac and Windows. Used by the PR checks and by
+# the release workflow.
+name: Build
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    name: Mac
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: cargo test --workspace --locked
+      - run: scripts/build-mac.sh
+      - name: Zip the app
+        run: |
+          version=$(sed -n 's/^version = "\([^"]*\)".*/\1/p' Cargo.toml | head -1)
+          ditto -c -k --keepParent dist/TM-80.app "TM-80-$version-mac.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac
+          path: TM-80-*-mac.zip
+          if-no-files-found: error
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo test --workspace --locked
+      - run: scripts\build-windows.cmd
+        shell: cmd
+      - name: Check that the app starts and stays open
+        shell: pwsh
+        run: |
+          $app = Start-Process dist\TM-80.exe -ArgumentList --demo -PassThru
+          if ($app.WaitForExit(5000)) { throw "TM-80 closed with code $($app.ExitCode)" }
+          $app.Refresh()
+          "Still open, using $([math]::Round($app.WorkingSet64 / 1MB, 1)) MB"
+          $app.Kill()
+          $app.WaitForExit()
+      - name: Zip the app
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]*)"').Matches[0].Groups[1].Value
+          Compress-Archive dist\TM-80.exe, dist\SCOWL-LICENSE.txt "TM-80-$version-windows.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: TM-80-*-windows.zip
+          if-no-files-found: error
