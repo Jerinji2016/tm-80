@@ -1,5 +1,6 @@
 #!/bin/zsh
-# Builds dist/TM-80.exe for 64-bit Windows, from a Mac.
+# Builds dist/TM-80.exe for 64-bit Windows, from a Mac. On a Windows PC, use
+# build-windows.cmd.
 # Needs: brew install mingw-w64; rustup target add x86_64-pc-windows-gnu
 set -euo pipefail
 cd "$(dirname "$0")/.."

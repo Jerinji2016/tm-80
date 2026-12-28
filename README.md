@@ -41,14 +41,17 @@ TM-80 listens to key presses. It cannot change or block them. Your last 50 words
 
 ## Building
 
-You need [Rust](https://rustup.rs).
+You need [Rust](https://rustup.rs). On Windows, also accept its installer's offer to add the Visual Studio C++ Build Tools.
 
-| For | Run on a Mac | Result |
-|---|---|---|
-| Mac 14 or later | `scripts/build-mac.sh` | `dist/TM-80.app` |
-| Windows 10 22H2 or later | `scripts/build-windows.sh` | `dist/TM-80.exe` |
+| To build for | On a | Run | Result |
+|---|---|---|---|
+| Mac 14 or later | Mac | `scripts/build-mac.sh` | `dist/TM-80.app` |
+| Windows 10 22H2 or later | Windows PC | `scripts\build-windows.cmd` | `dist\TM-80.exe` |
+| Windows 10 22H2 or later | Mac | `scripts/build-windows.sh` | `dist/TM-80.exe` |
 
-On Windows, `cargo build --release -p tm80` also works. Run the tests with `cargo test`. Add `--demo` when starting the app to see it type by itself.
+Building for Windows on a Mac also needs `brew install mingw-w64` and `rustup target add x86_64-pc-windows-gnu`.
+
+Run the tests with `cargo test`. Add `--demo` when starting the app to see it type by itself.
 
 On first launch on a Mac, allow TM-80 under System Settings > Privacy & Security > Input Monitoring. Until then the display reads `NO SIGNAL`.
 
