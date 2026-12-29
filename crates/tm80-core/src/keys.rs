@@ -25,8 +25,14 @@ pub fn translate_mac(key: &RawKey) -> Vec<KeyInput> {
         51 => KeyInput::DeleteCharacter,
         // Arrows, Home, End, Page Up, Page Down.
         123..=126 | 115 | 119 | 116 | 121 => KeyInput::BreakWord,
-        _ if key.repeat || key.command || key.control => return Vec::new(),
+        _ if key.repeat || key.control => return Vec::new(),
+        // With Command, Return sends a message in many apps.
         36 | 76 => KeyInput::Character('\n'),
+        // Select all, paste, cut, undo and redo.
+        _ if key.command && matches!(key.text.as_str(), "a" | "v" | "x" | "z" | "Z") => {
+            KeyInput::BreakWord
+        }
+        _ if key.command => return Vec::new(),
         48 => KeyInput::Character('\t'),
         _ => return typed_characters(&key.text),
     };
@@ -44,12 +50,18 @@ impl WindowsKeys {
         // Windows reports AltGr, which types characters, as Ctrl and Alt together.
         let alt_gr = key.control && key.option;
         let shortcut = key.command || (key.control != key.option);
+        let control_only = key.control && !key.option && !key.command;
         let input = match key.code {
             8 if key.control => KeyInput::DeleteWord,
             8 => KeyInput::DeleteCharacter,
             // Page Up, Page Down, End, Home, arrows.
             33..=40 => KeyInput::BreakWord,
-            _ if key.repeat || shortcut => return Vec::new(),
+            _ if key.repeat => return Vec::new(),
+            // Ctrl+Enter sends a message in many apps.
+            13 if control_only => KeyInput::Character('\n'),
+            // Ctrl with A, V, X, Y or Z: select all, paste, cut, redo and undo.
+            65 | 86 | 88..=90 if control_only => KeyInput::BreakWord,
+            _ if shortcut => return Vec::new(),
             13 if !alt_gr => KeyInput::Character('\n'),
             9 if !alt_gr => KeyInput::Character('\t'),
             _ => return self.typed(key),
@@ -171,9 +183,27 @@ mod tests {
     }
 
     #[test]
+    fn mac_shortcuts_that_change_the_text_break_the_word() {
+        for letter in ["a", "v", "x", "z", "Z"] {
+            let shortcut = RawKey { command: true, ..key(0, letter) };
+            assert_eq!(translate_mac(&shortcut), vec![BreakWord], "{letter}");
+        }
+    }
+
+    #[test]
+    fn mac_sending_with_command_return_finishes_the_word() {
+        for code in [36, 76] {
+            let send = RawKey { command: true, ..key(code, "\r") };
+            assert_eq!(translate_mac(&send), vec![Character('\n')]);
+            assert_eq!(translate_mac(&RawKey { repeat: true, ..send }), vec![]);
+        }
+    }
+
+    #[test]
     fn mac_ignores_what_is_not_typing() {
         let ignored = [
             RawKey { command: true, ..key(8, "c") },
+            RawKey { command: true, ..key(1, "s") },
             RawKey { command: true, ..key(48, "\t") },
             RawKey { control: true, ..key(0, "\u{1}") },
             RawKey { repeat: true, ..key(0, "a") },
@@ -212,9 +242,29 @@ mod tests {
     }
 
     #[test]
+    fn windows_shortcuts_that_change_the_text_break_the_word() {
+        // Ctrl with A, V, X, Y and Z.
+        for code in [65, 86, 88, 89, 90] {
+            let shortcut = RawKey { control: true, ..key(code, "\u{1}") };
+            assert_eq!(windows(&shortcut), vec![BreakWord], "{code}");
+        }
+    }
+
+    #[test]
+    fn windows_sending_with_control_enter_finishes_the_word() {
+        let send = RawKey { control: true, ..key(13, "\n") };
+        assert_eq!(windows(&send), vec![Character('\n')]);
+        assert_eq!(windows(&RawKey { repeat: true, ..send }), vec![]);
+    }
+
+    #[test]
     fn windows_ignores_what_is_not_typing() {
         let ignored = [
             RawKey { control: true, ..key(67, "\u{3}") },
+            RawKey { control: true, ..key(83, "\u{13}") },
+            RawKey { command: true, ..key(86, "v") },
+            RawKey { command: true, control: true, ..key(13, "\r") },
+            RawKey { option: true, ..key(13, "\r") },
             RawKey { option: true, ..key(70, "f") },
             RawKey { option: true, ..key(9, "\t") },
             RawKey { command: true, ..key(69, "e") },

@@ -80,7 +80,7 @@ release-please keeps a release PR open on `main` with the next version and its c
 ## Limits
 
 - It sees keys, not text, so it misses autocorrect, paste and dictation.
-- Clicking or moving the cursor in the middle of a word drops that word.
+- Clicking, moving the cursor, pasting, cutting, undoing or selecting all in the middle of a word drops that word.
 - A word whose first letters were missed, for example just after a password field, is shown but not scored.
 - On Windows it cannot see typing in apps run as administrator, and exclusive full-screen games cover it.
 - It is not signed for public release, so Windows and antivirus tools may warn about it.
