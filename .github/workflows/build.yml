@@ -1,12 +1,27 @@
-# Tests TM-80 and builds it for Mac and Windows. Used by the PR checks and by
-# the release workflow.
+# Tests TM-80 and builds it for Mac and Windows. Runs on pull requests, and is
+# used by the release workflow.
 name: Build
 
 on:
+  pull_request:
+    branches: [main]
+    # Files that cannot affect the app. A pull request that changes only these
+    # is not built. Releases always are.
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.github/CODEOWNERS'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/workflows/pr.yml'
   workflow_call:
 
 permissions:
   contents: read
+
+# A new push to a pull request replaces the build of the one before it.
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   mac:

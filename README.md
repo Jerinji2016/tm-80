@@ -73,7 +73,7 @@ On first launch on a Mac, allow TM-80 under System Settings > Privacy & Security
 
 ## Release flow
 
-Changes go to `main` through pull requests, squash-merged, with titles that follow [Conventional Commits](https://www.conventionalcommits.org), such as `feat(app): add a blue screen`. Each one is tested and built for Mac and Windows.
+Changes go to `main` through pull requests, squash-merged, with titles that follow [Conventional Commits](https://www.conventionalcommits.org), such as `feat(app): add a blue screen`. Each one is tested and built for Mac and Windows, unless it only changes documentation.
 
 release-please keeps a release PR open on `main` with the next version and its changelog. Merging it tags `vX.Y.Z`, creates the GitHub release and attaches both builds. Only `feat`, `fix` and breaking changes lead to a new version.
 
