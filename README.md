@@ -2,6 +2,15 @@
 
 # TM-80
 
+[![Release workflow status](https://img.shields.io/github/actions/workflow/status/Jerinji2016/tm-80/release.yml?branch=main&label=release&logo=githubactions&logoColor=white)](https://github.com/Jerinji2016/tm-80/actions/workflows/release.yml)
+[![Latest Mac version](https://img.shields.io/github/v/release/Jerinji2016/tm-80?label=Mac&logo=apple&color=ffb000)](https://github.com/Jerinji2016/tm-80/releases/latest)
+[![Latest Windows version](https://img.shields.io/github/v/release/Jerinji2016/tm-80?label=Windows&color=ffb000)](https://github.com/Jerinji2016/tm-80/releases/latest)
+
+[![Rust, edition 2024](https://img.shields.io/badge/Rust-edition_2024-b7410e?logo=rust)](https://www.rust-lang.org)
+![Mac 14 or later](https://img.shields.io/badge/macOS-14%2B-555?logo=apple)
+![Windows 10 22H2 or later](https://img.shields.io/badge/Windows-10_22H2%2B-0078d4)
+[![Releases by release-please](https://img.shields.io/badge/releases-release--please-4285f4?logo=google&logoColor=white)](https://github.com/googleapis/release-please)
+
 A small retro display that floats on your desktop and shows how fast and how accurately you type, in almost any app. It runs on Mac and Windows.
 
 <img src="docs/images/full-amber.png" width="580" alt="The full display: a cream case around an amber dot screen showing the words the quick brown fox, 72 WPM and 96% accuracy">
