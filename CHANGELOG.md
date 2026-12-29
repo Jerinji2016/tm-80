@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/Jerinji2016/tm-80/compare/v0.1.0...v0.1.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **core:** stop shortcuts from joining separate words ([#4](https://github.com/Jerinji2016/tm-80/issues/4)) ([58aa4da](https://github.com/Jerinji2016/tm-80/commit/58aa4dae6a2d379a9649bcd6c2de1d9234fda175))
+
 ## 0.1.0 (2026-12-28)
 
 

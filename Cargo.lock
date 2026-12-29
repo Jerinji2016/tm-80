@@ -341,7 +341,7 @@ dependencies = [
 
 [[package]]
 name = "tm80"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "block2",
  "objc2",
@@ -359,7 +359,7 @@ dependencies = [
 
 [[package]]
 name = "tm80-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "fst",
  "serde",
@@ -564,7 +564,7 @@ dependencies = [
 
 [[package]]
 name = "wordlist"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "fst",
 ]
